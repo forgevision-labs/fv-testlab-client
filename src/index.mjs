@@ -1,0 +1,169 @@
+#!/usr/bin/env node
+/**
+ * fv-test-lab MCP サーバ（stdio）。
+ * クライアント側オーサリング（doc/client-authoring-design.md §3.2）のツールを提供する。
+ * 典型ループ: list_apps/list_auth_accounts → register_test → run_case → get_run_status
+ *            →（失敗時）get_run_result → update_test → run_case → passed
+ */
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
+import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
+import { z } from 'zod';
+import { fileURLToPath } from 'node:url';
+import { loadConfig } from './config.mjs';
+import { api } from './client.mjs';
+
+function jsonResult(data) {
+  return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
+}
+
+function errorResult(err) {
+  const body = { error: err.message, status: err.status, details: err.details };
+  return { isError: true, content: [{ type: 'text', text: JSON.stringify(body, null, 2) }] };
+}
+
+/** ツールハンドラの共通ラッパ（API エラーを MCP エラー結果に変換） */
+function tool(fn) {
+  return async (args) => {
+    try {
+      return jsonResult(await fn(args ?? {}));
+    } catch (err) {
+      return errorResult(err);
+    }
+  };
+}
+
+// steps はサーバ側で厳密にバリデーションされる（doc/test-step-spec.md §9）ため、
+// MCP 側は形だけ検証してパススルーする
+const stepSchema = z.record(z.any());
+const sessionSchema = z
+  .object({
+    mode: z.enum(['authenticated', 'anonymous']),
+    appAuth: z.array(z.object({ appId: z.string(), role: z.string().optional(), accountId: z.string().optional() })).optional(),
+  })
+  .optional();
+
+const caseFields = {
+  name: z.string().describe('テストケース名'),
+  steps: z.array(stepSchema).describe('テストステップ配列（doc/test-step-spec.md 準拠）'),
+  session: sessionSchema.describe('セッション宣言。省略時は既定アカウントで補完される（応答で確認すること）'),
+  suiteName: z.string().optional().describe('スイート名（find-or-create）。testSuiteId と排他'),
+  testSuiteId: z.string().optional().describe('既存スイート ID'),
+  description: z.string().optional(),
+  precondition: z.string().optional().describe('前提条件（テスト仕様。AI レビューの判定根拠になるため推奨）'),
+  procedure: z.string().optional().describe('手順（人間可読のテスト仕様）'),
+  expectedResult: z.string().optional().describe('期待結果（テスト仕様）'),
+  priority: z.enum(['low', 'medium', 'high']).optional(),
+  tags: z.array(z.string()).optional(),
+  primaryAppId: z.string().optional().describe('step.appId 未指定時の既定アプリ'),
+  variables: z.record(z.string()).optional().describe('{var:name} の固定値'),
+};
+
+export function createServer() {
+  const server = new McpServer({ name: 'fv-testlab', version: '0.2.0' });
+
+  server.tool(
+    'list_apps',
+    '対象アプリ一覧を取得する（primaryAppId / step.appId の選択に使用）',
+    {},
+    tool(() => api('GET', '/v1/apps')),
+  );
+
+  server.tool(
+    'list_auth_accounts',
+    '認証アカウント一覧を取得する（session 宣言・login ステップの role/account 参照用。秘密情報は含まれない）',
+    {},
+    tool(() => api('GET', '/v1/auth-accounts')),
+  );
+
+  server.tool(
+    'list_test_suites',
+    'テストスイート一覧を取得する',
+    {},
+    tool(() => api('GET', '/v1/test-suites')),
+  );
+
+  server.tool(
+    'list_test_cases',
+    'スイート内のテストケース一覧（メタデータのみ）を取得する',
+    { testSuiteId: z.string() },
+    tool(({ testSuiteId }) => api('GET', `/v1/test-suites/${testSuiteId}/cases`)),
+  );
+
+  server.tool(
+    'get_test_case',
+    'テストケース詳細（steps 含む）を取得する。update_test の前に現状を確認する用途',
+    { testSuiteId: z.string(), testCaseId: z.string() },
+    tool(({ testSuiteId, testCaseId }) => api('GET', `/v1/test-suites/${testSuiteId}/cases/${testCaseId}`)),
+  );
+
+  server.tool(
+    'list_test_files',
+    '登録済みテストファイル一覧を取得する（upload ステップの value 参照用）',
+    {},
+    tool(() => api('GET', '/v1/test-files')),
+  );
+
+  server.tool(
+    'get_site_knowledge',
+    'アプリの画面知識（最新サイトマップの siteAnalysis: capabilities / uiPatterns / pages[].keyElements）を取得する。セレクタ・操作手順の特定に使う。未生成の場合は available:false が返るので実サイト探索にフォールバックする',
+    { appId: z.string().optional().describe('対象アプリ。省略時はプロジェクトに1つだけのアプリ') },
+    tool(({ appId }) => api('GET', `/v1/site-knowledge${appId ? `?appId=${encodeURIComponent(appId)}` : ''}`)),
+  );
+
+  server.tool(
+    'register_test',
+    '新規テストケースを登録する。バリデーションエラー時は登録されず errors が返る。warnings は原則解消すること。応答の session（サーバが解決した認証）を必ず確認すること',
+    caseFields,
+    tool((args) => api('POST', '/v1/tests/register', args)),
+  );
+
+  server.tool(
+    'update_test',
+    '既存テストケースを更新する（修正ループはこれを使い、新規ケースを増殖させないこと）',
+    { testSuiteId: z.string(), testCaseId: z.string(), ...caseFields },
+    tool(({ testSuiteId, testCaseId, ...body }) => api('PUT', `/v1/test-suites/${testSuiteId}/cases/${testCaseId}`, body)),
+  );
+
+  server.tool(
+    'run_case',
+    'テストケースを実ブラウザで単体実行する（AWS Batch・非同期）。返却された testRunId を get_run_status でポーリングする（10〜30秒間隔）。autoRelogin は既定 OFF（セッション切れを失敗として顕在化）',
+    {
+      testSuiteId: z.string(),
+      testCaseId: z.string(),
+      autoRelogin: z.boolean().optional().describe('セッション切れ時の自動再ログイン（既定 false）'),
+    },
+    tool(({ testSuiteId, testCaseId, autoRelogin }) =>
+      api('POST', `/v1/test-suites/${testSuiteId}/cases/${testCaseId}/run`, autoRelogin === undefined ? {} : { autoRelogin }),
+    ),
+  );
+
+  server.tool(
+    'get_run_status',
+    'テスト実行の状態を取得する（pending → running → passed/failed/error）',
+    { testRunId: z.string() },
+    tool(({ testRunId }) => api('GET', `/v1/test-runs/${testRunId}`)),
+  );
+
+  server.tool(
+    'get_run_result',
+    '実行結果の詳細を取得する: ステップ別結果・errorMessage・スクリーンショット/失敗時DOMの署名付きURL（1時間有効）。失敗の修正は必ずこの一次情報を確認してから行うこと',
+    { testRunId: z.string() },
+    tool(({ testRunId }) => api('GET', `/v1/test-runs/${testRunId}/result`)),
+  );
+
+  return server;
+}
+
+export async function start() {
+  loadConfig(); // 設定不備は起動時に fail fast
+  const server = createServer();
+  const transport = new StdioServerTransport();
+  await server.connect(transport);
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  start().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}

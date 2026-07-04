@@ -1,0 +1,49 @@
+{
+  "name": "fv-testlab-mcp",
+  "version": "0.1.0",
+  "description": "MCP server for fv-test-lab — client-side test authoring (register / run / inspect E2E tests via API key).",
+  "type": "module",
+  "bin": {
+    "fv-testlab-mcp": "src/index.mjs"
+  },
+  "files": [
+    "src/",
+    "skills/",
+    "README.md",
+    "LICENSE"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node src/index.mjs",
+    "build": "node --check src/index.mjs && node --check src/config.mjs && node --check src/client.mjs",
+    "test": "node --test"
+  },
+  "keywords": [
+    "mcp",
+    "model-context-protocol",
+    "e2e",
+    "testing",
+    "playwright",
+    "test-automation",
+    "claude",
+    "fv-test-lab"
+  ],
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/forgevision-labs/fv-testlab-client.git"
+  },
+  "homepage": "https://github.com/forgevision-labs/fv-testlab-client#readme",
+  "bugs": {
+    "url": "https://github.com/forgevision-labs/fv-testlab-client/issues"
+  },
+  "license": "MIT",
+  "publishConfig": {
+    "access": "public"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.0.0",
+    "zod": "^3.23.0"
+  }
+}
