@@ -39,7 +39,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | `select` | `selector`, `value`, 任意 `selectBy: value(既定)\|label\|index` | **ネイティブ `<select>` 専用** |
 | `choose` | `selector`(opener), `value`(選択肢テキスト), 任意 `optionSelector` | **カスタムドロップダウン用**。opener クリック→選択肢探索（既定 `[role=option]`→`[role=menuitem]`→`li`）→クリック |
 | `check` | `selector`, `value: "on"\|"off"` | 目標状態を明示（冪等。トグルではない） |
-| `upload` | `selector`（file input か filechooser を開く可視 UI）＋ `value`（登録済み Test File 名）/ `fixtureId`（テンプレート）/ `uploadMode:"generate"`（`fileName`/`fileSize`/`fileExt`/`randomName`） | 実ファイル名は `{lastUploadedFileName}` に格納 |
+| `upload` | `selector`（file input か filechooser を開く可視 UI）＋ `value`（登録済み Test File 名）/ `fixtureId`（テンプレート）/ `uploadMode:"generate"`（`fileName`/`fileSize`/`fileExt`/`randomName`） | 実ファイル名は `{lastUploadedFileName}` に格納。**静的ファイルは事前に `upload_test_file(path)` で登録**（`list_test_files` で確認、`value` に同名を指定） |
 
 ### セッション
 | action | 指定 | 備考 |
@@ -93,7 +93,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 { "expect": { "rowCount": {"op":"=","value":1},
               "value": {"row":0,"col":"delete_flag","op":"=","value":true},
               "contains": "..." },       // いずれか1つ以上
-  "capture": { "var":"kizaiId","row":0,"col":"id" } }
+  "capture": { "var":"productId","row":0,"col":"id" } }
 ```
 
 ## 5. 実行時変数（value/target/selector/expect 内で置換）

@@ -9,8 +9,30 @@ import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import { fileURLToPath } from 'node:url';
+import { realpathSync, readFileSync } from 'node:fs';
+import { basename, extname } from 'node:path';
 import { loadConfig } from './config.mjs';
 import { api } from './client.mjs';
+
+/** 拡張子から代表的な Content-Type を推定（不明は octet-stream） */
+function guessContentType(name) {
+  const ext = extname(name).toLowerCase();
+  return (
+    {
+      '.csv': 'text/csv',
+      '.txt': 'text/plain',
+      '.json': 'application/json',
+      '.tsv': 'text/tab-separated-values',
+      '.xml': 'application/xml',
+      '.pdf': 'application/pdf',
+      '.png': 'image/png',
+      '.jpg': 'image/jpeg',
+      '.jpeg': 'image/jpeg',
+    }[ext] ?? 'application/octet-stream'
+  );
+}
+
+const MCP_UPLOAD_MAX = 5 * 1024 * 1024; // サーバ側と揃える（Lambda ペイロード上限）
 
 function jsonResult(data) {
   return { content: [{ type: 'text', text: JSON.stringify(data, null, 2) }] };
@@ -59,7 +81,7 @@ const caseFields = {
 };
 
 export function createServer() {
-  const server = new McpServer({ name: 'fv-testlab', version: '0.2.0' });
+  const server = new McpServer({ name: 'fv-testlab', version: '0.1.2' });
 
   server.tool(
     'list_apps',
@@ -101,6 +123,29 @@ export function createServer() {
     '登録済みテストファイル一覧を取得する（upload ステップの value 参照用）',
     {},
     tool(() => api('GET', '/v1/test-files')),
+  );
+
+  server.tool(
+    'upload_test_file',
+    'ローカルファイルを static テストファイルとして登録する（upload アクションの value に使う）。ファイル名は既定でローカルファイル名を維持。最大5MB。同名が既にあれば 409。',
+    {
+      path: z.string().describe('アップロードするローカルファイルの絶対パス'),
+      fileName: z.string().optional().describe('登録名（省略時はローカルのファイル名を維持）'),
+      contentType: z.string().optional().describe('Content-Type（省略時は拡張子から推定）'),
+    },
+    tool(({ path, fileName, contentType }) => {
+      const bytes = readFileSync(path); // 存在しなければ例外→エラー結果に変換される
+      if (bytes.byteLength === 0) throw new Error('ファイルが空です');
+      if (bytes.byteLength > MCP_UPLOAD_MAX) {
+        throw new Error(`ファイルサイズは最大 ${MCP_UPLOAD_MAX / 1024 / 1024}MB です（${bytes.byteLength} bytes）`);
+      }
+      const name = fileName ?? basename(path);
+      return api('POST', '/v1/test-files', {
+        fileName: name,
+        contentType: contentType ?? guessContentType(name),
+        contentBase64: bytes.toString('base64'),
+      });
+    }),
   );
 
   server.tool(
@@ -161,7 +206,23 @@ export async function start() {
   await server.connect(transport);
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+// CLI として起動されたか判定する。
+// npx は node_modules/.bin/fv-testlab-mcp（実体 src/index.mjs へのシンボリックリンク）経由で
+// 起動するため、process.argv[1] はリンクのパス、import.meta.url は実体のパスになり単純比較では
+// 一致しない。process.argv[1] 側も realpath で解決してから比較する。
+function isMainModule() {
+  const entry = process.argv[1];
+  if (!entry) return false;
+  const self = fileURLToPath(import.meta.url);
+  if (entry === self) return true;
+  try {
+    return realpathSync(entry) === self;
+  } catch {
+    return false;
+  }
+}
+
+if (isMainModule()) {
   start().catch((err) => {
     console.error(err);
     process.exit(1);
