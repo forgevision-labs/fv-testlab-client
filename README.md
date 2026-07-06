@@ -4,7 +4,7 @@
 fv-test-lab（サーバ）に接続して E2E テストを **作成・実行・確認** します。
 
 - `src/` — **MCP サーバ**（stdio）。`npx fv-testlab-mcp` で起動。
-- `skills/fv-testlab-author/` — Claude Code 用の **オーサリング skill**（テスト作成の規約・ステップ契約）。
+- `skills/` — Claude Code 用の **skill 群**（下記「skill 一覧」参照）。
 
 > サーバ（プラットフォーム）本体は別リポジトリです。このリポジトリは「テストを書く側」が使う
 > 消費者向けクライアントで、秘密情報を含みません（`FVTL_API_KEY` は環境変数で渡します）。
@@ -14,10 +14,28 @@ fv-test-lab（サーバ）に接続して E2E テストを **作成・実行・�
 ```
 [あなたの作業リポジトリ]
   ├─ .mcp.json               ← MCP サーバ（fv-testlab-mcp）を登録
-  └─ .claude/skills/fv-testlab-author/   ← この skill をコピー
+  ├─ .claude/skills/         ← 必要な skill をコピー（下記一覧）
+  └─ e2e/                    ← skill が生成するテスト仕様書・同期マニフェスト
+       ├─ it/  st/           ← IT/ST テスト仕様書（fvtl-spec）
+       ├─ fvtl-setup.md      ← 環境構築指示書（fvtl-setup）
+       └─ .fvtl/sync.json    ← 同期マニフェスト（fvtl-sync）
 
 Claude Code ──(MCP: register_test / run_case / …)──▶ fv-test-lab /api/v1 ──▶ 実ブラウザ実行(Batch)
 ```
+
+## skill 一覧
+
+| skill | 役割 | 主な起動フレーズ |
+|-------|------|----------------|
+| `fvtl-setup` | fv-test-lab 側の**環境構築指示書**を生成（アプリ・アカウント・DB接続・テストファイルの差分チェックリスト） | 「testlab の環境構築指示書を作って」 |
+| `fvtl-spec` | **IT/ST テスト仕様書**（計画書＋UUID 付きケース md）を `e2e/` 下に生成 | 「IT計画書/STテスト仕様書を作って」 |
+| `fvtl-sync` | ケース md を **UUID キーで fv-test-lab に register/update 同期**し、実行・修正まで回す | 「テストを testlab に同期して」 |
+| `fv-testlab-author` | テスト作成の**規約・ステップ契約**（steps 組み立て・修正ループの正）。単発のテスト作成依頼にも直接使う | 「fv-test-lab に◯◯のテストを作成して」 |
+
+典型フロー: `fvtl-setup`（環境整備）→ `fvtl-spec`（仕様書生成）→ `fvtl-sync`（同期・実行）。
+`fvtl-sync` は steps の組み立て・修正を `fv-testlab-author` の規約に委譲するため、**4つセットでコピー**するのを推奨。
+各ケースの UUID がローカル md と fv-test-lab 側ケース（tags の `uuid:<...>`）を対応付けるため、
+仕様書を編集して再同期すると同一ケースが update される（重複登録されない）。
 
 ## セットアップ
 
@@ -52,8 +70,12 @@ fv-test-lab の Web UI → 対象プロジェクト → 「API キー」→ 発�
 
 ### 3. skill を配置
 
-このリポジトリの `skills/fv-testlab-author/` を、作業ディレクトリの
-`.claude/skills/fv-testlab-author/` にコピーします。
+このリポジトリの `skills/` 配下を、作業ディレクトリの `.claude/skills/` にコピーします
+（最低限 `fv-testlab-author`。IT/ST 仕様書運用をするなら4つ全て）。
+
+```bash
+cp -r <このリポジトリ>/skills/* <作業リポジトリ>/.claude/skills/
+```
 
 Claude に「fv-test-lab に◯◯のテストを作成して」と依頼すると skill が起動し、
 `register_test → run_case → get_run_status →（失敗時）get_run_result → update_test` のループを回します。

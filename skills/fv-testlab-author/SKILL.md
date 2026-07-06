@@ -71,7 +71,7 @@ description: fv-test-lab に E2E テストを作成・登録・検証する。�
 
 - `navigate` は**初回のホーム/起点遷移のみ**。以降はメニュー・リンクの `click` で目的画面へ到達する
   （deep URL 直接遷移はサーバセッション型アプリでセッションエラーになる）。
-- `target` は**ルート相対パス**（`/com030`）。ホスト直書き禁止（外部システムのみ絶対 URL 可）。
+- `target` は**ルート相対パス**（`/products`）。ホスト直書き禁止（外部システムのみ絶対 URL 可）。
 - **`navigate` と画面遷移を起こす `click` には `expect` を付ける**（到達 URL または画面固有要素）。
   これが「意図と違う画面に居るのに進んでしまう」ことの最速検知点。
 
@@ -128,31 +128,31 @@ description: fv-test-lab に E2E テストを作成・登録・検証する。�
 
 ```jsonc
 {
-  "name": "機材登録 - 異常系: 品名コード重複でエラー",
-  "suiteName": "機材マスタ",
+  "name": "商品登録 - 異常系: 商品コード重複でエラー",
+  "suiteName": "商品マスタ",
   "primaryAppId": "app1",
   "session": { "mode": "authenticated", "appAuth": [ { "appId": "app1", "role": "管理者" } ] },
   "priority": "high",
-  "tags": ["kizai", "validation"],
-  "precondition": "品名コード KZ-{datetime} の機材が事前ケースで登録済みであること",
-  "procedure": "1. 機材登録画面を開く 2. 既存と同じ品名コードを入力 3. 登録を押す",
+  "tags": ["product", "validation"],
+  "precondition": "商品コード PRD-{datetime} の商品が事前ケースで登録済みであること",
+  "procedure": "1. 商品登録画面を開く 2. 既存と同じ商品コードを入力 3. 登録を押す",
   "expectedResult": "重複エラーが表示され、登録されない",
   "steps": [
     { "order": 1, "action": "navigate", "target": "/", "description": "ホームを開く",
       "expect": [ { "type": "visible", "selector": "nav.main-menu" } ] },
-    { "order": 2, "action": "click", "selector": "[role='menuitem']:has-text('機材管理')",
-      "description": "機材管理メニューを開く",
-      "expect": [ { "type": "url", "value": "/mif010", "matchMode": "contains" } ] },
-    { "order": 3, "action": "fill", "selector": "input[name='kizai_cd']", "value": "KZ-20260702-001",
-      "description": "既存の品名コードを入力" },
-    { "order": 4, "action": "choose", "selector": "[data-testid='category-dropdown']", "value": "撮影機材",
-      "description": "カテゴリで「撮影機材」を選択",
-      "expect": [ { "type": "text", "selector": "[data-testid='category-dropdown']", "value": "撮影機材" } ] },
+    { "order": 2, "action": "click", "selector": "[role='menuitem']:has-text('商品管理')",
+      "description": "商品管理メニューを開く",
+      "expect": [ { "type": "url", "value": "/products", "matchMode": "contains" } ] },
+    { "order": 3, "action": "fill", "selector": "input[name='product_cd']", "value": "PRD-20260702-001",
+      "description": "既存の商品コードを入力" },
+    { "order": 4, "action": "choose", "selector": "[data-testid='category-dropdown']", "value": "家電",
+      "description": "カテゴリで「家電」を選択",
+      "expect": [ { "type": "text", "selector": "[data-testid='category-dropdown']", "value": "家電" } ] },
     { "order": 5, "action": "click", "selector": "button:has-text('登録')", "description": "登録ボタンを押す" },
     { "order": 6, "action": "assert", "assertType": "text", "selector": ".error-message",
       "value": "既に登録されています", "matchMode": "contains", "description": "重複エラーが表示される" },
     { "order": 7, "action": "db_assert",
-      "query": "SELECT COUNT(*) AS cnt FROM kizai WHERE kizai_cd = 'KZ-20260702-001'",
+      "query": "SELECT COUNT(*) AS cnt FROM products WHERE product_cd = 'PRD-20260702-001'",
       "expect": { "value": { "row": 0, "col": "cnt", "op": "=", "value": 1 } },
       "description": "重複登録されていない（1件のまま）" }
   ]
