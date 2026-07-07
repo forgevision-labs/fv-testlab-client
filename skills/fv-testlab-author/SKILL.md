@@ -85,7 +85,9 @@ description: fv-test-lab に E2E テストを作成・登録・検証する。�
 
 ### 3.4 検証（assert）
 
-- **ケースに `assert`（または `db_assert`）を最低1つ**（無いと登録が拒否される）。
+- **ケースに assert 系（`assert` / `db_assert` / `file_assert` / `assert_response`）を最低1つ**
+  （無いと登録が拒否される）。ダウンロード帳票の検証は `download`＋`file_assert`、
+  内部 AJAX 応答の検証は `assert_response`（詳細は step-spec §4）。
 - **そのケース固有の一意な検証を含める**: ケース固有の入力値・遷移・結果を assert する。
 - **兄弟ケース（同画面の別バリエーション）と同じ assert 列にならないこと**を登録前にセルフチェック。
   同じなら、それは「違うケースのつもりで同じ動作をテストしている」= 設計ミス。入力値・期待値・

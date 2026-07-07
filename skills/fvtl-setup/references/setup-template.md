@@ -45,11 +45,17 @@ fvtl-setup が生成する指示書（既定 `e2e/fvtl-setup.md`）の構成。`
 
 ## 3. DB 接続設定（db_assert 用）
 
-- [ ] DB 接続の登録: Web UI → DB 接続 → 登録。
-  - エンジン: <MySQL 8.0 等>
+- [ ] DB 接続の登録: Web UI → Connections → 登録。
+  - エンジン: <PostgreSQL / MySQL / DynamoDB のいずれか>（db_assert は PostgreSQL/MySQL が SELECT/WITH、
+    DynamoDB が PartiQL の SELECT のみ）
   - 対象スキーマ: <スキーマ名>（主な検証対象テーブル: <...>）
+  - 接続経路: <直接 / SSH トンネル / SSM 踏み台（`tunnel.hops[]` で多段可）（※要確認）>
   - 接続情報の実値はこの指示書に書かない。<値の所在: ...（※要確認）>
-  - 権限: **読み取り専用ユーザを推奨**（db_assert は SELECT/WITH のみ実行される）。
+  - 権限: **読み取り専用ユーザを推奨**（db_assert は読み取り専用クエリのみ実行される）。
+- [ ] （SSM 踏み台・クロスアカウントの場合のみ）顧客側スイッチロールの deploy:
+  MCP `get_ssm_role_template` で CloudFormation テンプレート・externalId・deployCommand を取得
+  → 顧客アカウントで deploy → 出力 `SwitchRoleArn` を接続の `assumeRoleArn` に、`ExternalId` を
+  `externalId` に登録する。
 - 確認: 登録後、簡単な db_assert（`SELECT 1`）を含むケースで疎通を確認する。
 
 ## 4. テストファイル登録（upload ステップ用）
@@ -60,7 +66,10 @@ fvtl-setup が生成する指示書（既定 `e2e/fvtl-setup.md`）の構成。`
 |---|--------|-------------------|--------------|------|
 | 1 | <正常CSV> | <master_valid.csv> | <取込仕様に沿った正常データ N 行> | [ ] |
 
-- 手順: Web UI → テストファイル → アップロード。fileName はテストの upload ステップの `value` と一致させる。
+- 手順（いずれか）:
+  - MCP `upload_test_file(path)` でローカルファイルを直接登録（最大5MB。同名既存は 409）。
+  - Web UI → テストファイル → アップロード。
+  いずれも fileName はテストの upload ステップの `value` と一致させる。
 - 確認: `list_test_files` に全ファイルが現れること。
 
 ## 5. 推奨（任意）
