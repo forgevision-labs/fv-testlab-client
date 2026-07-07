@@ -55,6 +55,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | SELECT/WITH のみ。複文・書込は拒否 |
 | `download` | `selector`（DL開始のクリック対象） | Content-Disposition: attachment 等を捕捉。検証は file_assert。`{lastDownloadFileName}` に格納 |
 | `file_assert` | `expect`（下記） | 直近 download のファイル内容を検証。**assert 系にカウント** |
+| `assert_response` | `expect`（下記） | 直近操作で発火した XHR/fetch 応答を URL 部分一致で待ち検証。**assert 系にカウント** |
 | `screenshot` | 任意 `value`（名前） | |
 
 ### 制御・変数
@@ -113,6 +114,18 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 **`ai`（AI判定）**: PDF/Excel/Word/画像は Bedrock の document/image で直接読む（テキスト化不要）。
 CSV/テキストは自前デコードして渡す。テキスト化困難な帳票PDFの妥当性検証に有効。
 **表示**: download したファイルは結果詳細のステップポップアップでプレビュー（画像/PDF/CSV/テキスト）＋DLリンクが出る。
+
+### assert_response の expect（内部AJAX検証）
+AJAX を発火させる操作（click/fill）の**直後**に置く。エンジンが XHR/fetch 応答をバッファし URL 部分一致で待ち検証。
+```jsonc
+{ "action": "assert_response", "expect": {
+    "urlContains": "ajax_search_check_kizai_info",  // 必須
+    "method": "POST", "status": 200,                // status 未指定は 2xx 要件
+    "contains": "kizai_no", "notContains": "login",
+    "jsonHas": { "path": "data.0.id", "equals": 123 },   // ドット/添字パス
+    "ai": "機材情報のJSONで、該当機材の名称と状態が含まれること" } }   // いずれか1つ以上
+```
+DOM に反映される AJAX は反映後の DOM を `assert` する方が堅牢な場合もある（併用推奨）。表示反映待ちは `wait`。
 **注意**: SJIS 等 RFC 非準拠の Content-Disposition ファイル名は Playwright が URL 末尾（例 `execute`）に
 フォールバックするため、日本語ファイル名のアプリでは `fileName` に依存せず `contains`（内容）で検証する。
 
