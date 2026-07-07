@@ -143,3 +143,45 @@ optional 多用（5個以上）
 - run_case が「ログイン画面に戻される」失敗をしたら、それはセッション/認証の問題が
   顕在化したもの（自動復旧で隠されない）。セレクタ修正ではなく原因（deep URL 遷移・
   アカウント設定等）を直すこと。
+
+## 9. 動的ID系UI（ExtJS等）の構造クラス戦略 — script より先にこれ
+
+ExtJS 2/3 のように **ID は動的（`ext-gen*`）だが構造 CSS クラスは安定** な UI は、
+以下のフックで**通常アクションのまま（＝ユーザ操作のまま）**自動化できる。安易に諦めない・script に逃げない。
+
+| 対象 | 安定セレクタ | 備考 |
+|---|---|---|
+| グリッド行 | `.x-grid3-row`（`:has-text("…")` で行特定） | ヘッダは含まれない |
+| セル（列単位） | `.x-grid3-row .x-grid3-td-<列id>` | 列 id は ColumnModel の開発者定義＝安定。**ヘッダセルにも `x-grid3-td-<id>` が付くため必ず `.x-grid3-row` でスコープ**する |
+| インラインエディタ | `input:focus` | エディタ ID は動的でも「フォーカス中の input」で特定できる |
+| ポップアップ（Ext.Window） | `.x-window` をスコープに | `.x-window button:has-text("検索")` / `.x-window .x-grid3-row` |
+| ボタン | `button:has-text("手動追加")` | Ext ボタンは `<button>` を内包 |
+
+**編集可能グリッド明細入力の実証パターン**（RAITO mty003 で検証済み）:
+```jsonc
+{ "action": "click",    "selector": "button:has-text(\"手動追加\")" },
+{ "action": "wait",     "selector": ".x-window", "state": "visible" },
+{ "action": "click",    "selector": ".x-window button:has-text(\"検索\")" },
+{ "action": "wait",     "selector": ".x-window .x-grid3-row", "state": "visible", "timeout": 20000 },
+{ "action": "dblclick", "selector": ".x-window .x-grid3-row" },                        // 選択+close+行追加
+{ "action": "click",    "selector": "#<grid描画先id> .x-grid3-row .x-grid3-td-amount" }, // セル編集開始
+{ "action": "fill",     "selector": "input:focus", "value": "5" },
+{ "action": "press",    "value": "Enter" },
+{ "action": "assert",   "assertType": "text", "selector": "#<grid描画先id> .x-grid3-row .x-grid3-td-amount", "value": "5", "matchMode": "contains" }
+```
+
+## 10. script / custom（ページ内 JS 実行）— 最終手段のガードレール
+
+`script`（インライン JS）/`custom`（登録済みマクロ呼び出し）はページ内で `function(args){...}` を実行する。
+
+> **最重要: テストの検証対象であるユーザ操作を script で置き換えてはならない。**
+> store へ直接レコードを add すれば緑になるが、ポップアップ選択・インラインエディタ・
+> クライアント検証という**テスト対象そのものを検証しなくなる**。登録 API も warning（SCRIPT_ESCAPE_HATCH）を返す。
+
+**許可される用途は3つだけ**:
+1. **arrange** — 検証対象で**ない**前段の状態準備（例: 明細10行の一括準備。検証対象は登録処理のとき）
+2. **観測補助** — UI から読めない内部状態の取得（例: `return myGridStore.getCount()` を `value` で変数化して assert）
+3. **最終手段** — 本当に操作フックが無い UI（canvas 等）。ExtJS は §9 で大半が対応できるため該当しないことが多い
+
+フィールド: `script`（JS 本体・≤20KB）または `macro`（マクロ名）＋ `args`（オブジェクト。文字列値は `{var:}` 補間）
+＋ `value`（return 値を格納する変数名・任意）。`return false` / 例外 = failed。
