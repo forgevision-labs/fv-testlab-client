@@ -81,7 +81,7 @@ const caseFields = {
 };
 
 export function createServer() {
-  const server = new McpServer({ name: 'fv-testlab', version: '0.1.3' });
+  const server = new McpServer({ name: 'fv-testlab', version: '0.1.4' });
 
   server.tool(
     'list_apps',
@@ -178,6 +178,13 @@ export function createServer() {
     'アプリの画面知識（最新サイトマップの siteAnalysis: capabilities / uiPatterns / pages[].keyElements）を取得する。セレクタ・操作手順の特定に使う。未生成の場合は available:false が返るので実サイト探索にフォールバックする',
     { appId: z.string().optional().describe('対象アプリ。省略時はプロジェクトに1つだけのアプリ') },
     tool(({ appId }) => api('GET', `/v1/site-knowledge${appId ? `?appId=${encodeURIComponent(appId)}` : ''}`)),
+  );
+
+  server.tool(
+    'get_ssm_role_template',
+    'SSM 踏み台（クロスアカウント）用の顧客側スイッチロール CloudFormation テンプレートを取得する。応答に template(YAML)・trustedRoleArn(fv-test-lab の JobRole)・externalId(プロジェクト毎)・deployCommand・bastionTag(fvtl:bastion=<projectId>) が含まれる。顧客アカウントで deploy 後、出力の SwitchRoleArn を接続の access.assumeRoleArn / SSM hop の assumeRoleArn に、ExternalId を externalId に登録する',
+    {},
+    tool(() => api('GET', '/v1/ssm-role-template')),
   );
 
   server.tool(
