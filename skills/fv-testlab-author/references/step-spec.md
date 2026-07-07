@@ -52,7 +52,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | action | 指定 | 備考 |
 |--------|------|------|
 | `assert` | `assertType` 等（§4） | **ケースに assert か db_assert が1つ以上必須** |
-| `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | SELECT/WITH のみ。複文・書込は拒否 |
+| `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | 読み取り専用クエリで DB 検証。**PostgreSQL/MySQL は SELECT/WITH**、**DynamoDB は PartiQL の SELECT**。複文・書込は拒否。接続は Connections 画面で登録（engine/SSL/SSH/DynamoDB assume-role） |
 | `download` | `selector`（DL開始のクリック対象） | Content-Disposition: attachment 等を捕捉。検証は file_assert。`{lastDownloadFileName}` に格納 |
 | `file_assert` | `expect`（下記） | 直近 download のファイル内容を検証。**assert 系にカウント** |
 | `assert_response` | `expect`（下記） | 直近操作で発火した XHR/fetch 応答を URL 部分一致で待ち検証。**assert 系にカウント** |
