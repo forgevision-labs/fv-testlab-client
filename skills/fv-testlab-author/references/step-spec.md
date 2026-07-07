@@ -106,9 +106,13 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
     "fileName":   { "value": "一覧", "matchMode": "contains" },   // 既定 contains
     "encoding":   "shift_jis",                                    // 既定 utf-8。RAITO の CSV は SJIS
     "contains":   "部品コード", "notContains": "エラー",
-    "rowCount":   { "op": ">=", "value": 2 } } }                  // いずれか1つ以上
+    "rowCount":   { "op": ">=", "value": 2 },                     // いずれか1つ以上
+    "ai":         "総合計行の金額が明細の合計と一致し、部品コード列があること" } }  // AI判定（自然言語）
 ```
 内容検証の上限 10MB。SJIS-win の CSV は `encoding:"shift_jis"` 必須。
+**`ai`（AI判定）**: PDF/Excel/Word/画像は Bedrock の document/image で直接読む（テキスト化不要）。
+CSV/テキストは自前デコードして渡す。テキスト化困難な帳票PDFの妥当性検証に有効。
+**表示**: download したファイルは結果詳細のステップポップアップでプレビュー（画像/PDF/CSV/テキスト）＋DLリンクが出る。
 **注意**: SJIS 等 RFC 非準拠の Content-Disposition ファイル名は Playwright が URL 末尾（例 `execute`）に
 フォールバックするため、日本語ファイル名のアプリでは `fileName` に依存せず `contains`（内容）で検証する。
 
@@ -186,3 +190,18 @@ ExtJS 2/3 のように **ID は動的（`ext-gen*`）だが構造 CSS クラス�
 { "action": "press",    "value": "Enter" },
 { "action": "assert",   "assertType": "text", "selector": "#<grid描画先id> .x-grid3-row .x-grid3-td-amount", "value": "5", "matchMode": "contains" }
 ```
+
+**複数ポップアップ連鎖時の落とし穴（RAITO tnk002 で検証済み）**:
+- **閉じた Ext.Window は DOM に非表示で残存する**。2つ目以降のポップアップを開くと `.x-window` が
+  先頭の非表示残存ウィンドウにマッチし「hidden のまま visible 待ちがタイムアウト」する。
+  **連鎖するポップアップでは `.x-window:visible` でスコープ**する（`.x-window:visible input[name="..."]` 等）。
+- **初期検索がコメントアウトされたポップアップがある**（開いても一覧が空）。この場合は
+  ポップアップ内の検索ボタン（`.x-window:visible button:has-text("検索")`）を明示クリックしてから
+  `.x-window:visible .x-grid3-row` を待つ。逆に初期検索が走るポップアップ（rowdblclick で選択+close+add まで
+  一気に走るもの）もあり、挙動はポップアップ実装（pupNNN.js）ごとに異なるので該当 JS を確認する。
+- **行選択が値を自動補完する**ポップアップ（在庫・単価つき選択等）は、dblclick 後にセル編集が不要なことが多い。
+- **登録成功が redirect ではなく完了画面のレンダリング**の場合がある（Symfony action の `setTemplate("end")` 等）。
+  URL は送信先（`/xxx/commit`）のまま変わらないので、**url assert ではなく完了画面の固定文言を text assert**する
+  （バリデーションエラー再表示と区別できる文言を選ぶ。例「登録が完了しました」「〜登録完了」）。
+- 隠しフィールドの日付ウィジェット（`myFormAjaxDate` 等）が実体は素の `<input>` なら `fill` で直接値を入れられる。
+  必須でない項目（サーバ側 `sfValidatorPass` で未検証）はソースで確認のうえ操作を省ける。
