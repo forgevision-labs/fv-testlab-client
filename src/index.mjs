@@ -81,7 +81,7 @@ const caseFields = {
 };
 
 export function createServer() {
-  const server = new McpServer({ name: 'fv-testlab', version: '0.1.2' });
+  const server = new McpServer({ name: 'fv-testlab', version: '0.1.3' });
 
   server.tool(
     'list_apps',
@@ -116,6 +116,31 @@ export function createServer() {
     'テストケース詳細（steps 含む）を取得する。update_test の前に現状を確認する用途',
     { testSuiteId: z.string(), testCaseId: z.string() },
     tool(({ testSuiteId, testCaseId }) => api('GET', `/v1/test-suites/${testSuiteId}/cases/${testCaseId}`)),
+  );
+
+  server.tool(
+    'update_test_suite',
+    'テストスイートの名前・説明を変更する（name は 1〜100 文字）',
+    {
+      testSuiteId: z.string(),
+      name: z.string().optional().describe('新しいスイート名'),
+      description: z.string().optional().describe('新しい説明'),
+    },
+    tool(({ testSuiteId, ...body }) => api('PUT', `/v1/test-suites/${testSuiteId}`, body)),
+  );
+
+  server.tool(
+    'delete_test_suite',
+    'テストスイートを削除する。**配下のテストケースも全て削除される**（不可逆）。対象を list_test_suites で確認してから実行すること',
+    { testSuiteId: z.string() },
+    tool(({ testSuiteId }) => api('DELETE', `/v1/test-suites/${testSuiteId}`)),
+  );
+
+  server.tool(
+    'delete_test_case',
+    'テストケースを削除する（不可逆）。スイートの testCaseCount は自動修復される。対象を list_test_cases で確認してから実行すること',
+    { testSuiteId: z.string(), testCaseId: z.string() },
+    tool(({ testSuiteId, testCaseId }) => api('DELETE', `/v1/test-suites/${testSuiteId}/cases/${testCaseId}`)),
   );
 
   server.tool(
