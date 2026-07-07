@@ -53,6 +53,8 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 |--------|------|------|
 | `assert` | `assertType` 等（§4） | **ケースに assert か db_assert が1つ以上必須** |
 | `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | SELECT/WITH のみ。複文・書込は拒否 |
+| `download` | `selector`（DL開始のクリック対象） | Content-Disposition: attachment 等を捕捉。検証は file_assert。`{lastDownloadFileName}` に格納 |
+| `file_assert` | `expect`（下記） | 直近 download のファイル内容を検証。**assert 系にカウント** |
 | `screenshot` | 任意 `value`（名前） | |
 
 ### 制御・変数
@@ -95,6 +97,20 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
               "contains": "..." },       // いずれか1つ以上
   "capture": { "var":"productId","row":0,"col":"id" } }
 ```
+
+### file_assert の expect（ダウンロードCSV検証）
+
+```jsonc
+{ "action": "download", "selector": "input[value=\"CSV出力\"]" },
+{ "action": "file_assert", "expect": {
+    "fileName":   { "value": "一覧", "matchMode": "contains" },   // 既定 contains
+    "encoding":   "shift_jis",                                    // 既定 utf-8。RAITO の CSV は SJIS
+    "contains":   "部品コード", "notContains": "エラー",
+    "rowCount":   { "op": ">=", "value": 2 } } }                  // いずれか1つ以上
+```
+内容検証の上限 10MB。SJIS-win の CSV は `encoding:"shift_jis"` 必須。
+**注意**: SJIS 等 RFC 非準拠の Content-Disposition ファイル名は Playwright が URL 末尾（例 `execute`）に
+フォールバックするため、日本語ファイル名のアプリでは `fileName` に依存せず `contains`（内容）で検証する。
 
 ## 5. 実行時変数（value/target/selector/expect 内で置換）
 
