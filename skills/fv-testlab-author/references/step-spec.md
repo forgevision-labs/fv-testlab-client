@@ -123,9 +123,11 @@ AJAX を発火させる操作（click/fill）の**直後**に置く。エンジ�
     "method": "POST", "status": 200,                // status 未指定は 2xx 要件
     "contains": "kizai_no", "notContains": "login",
     "jsonHas": { "path": "data.0.id", "equals": 123 },   // ドット/添字パス
-    "ai": "機材情報のJSONで、該当機材の名称と状態が含まれること" } }   // いずれか1つ以上
+    "ai": "機材情報のJSONで、該当機材の名称と状態が含まれること",   // いずれか1つ以上
+    "settleSelector": ".x-grid3-row", "settleMs": 500 } }              // 応答検証後の描画待ち（任意・この1ステップで完結）
 ```
-DOM に反映される AJAX は反映後の DOM を `assert` する方が堅牢な場合もある（併用推奨）。表示反映待ちは `wait`。
+**応答待ち＋その後の待ちを1ステップで**: `settleSelector`（要素の visible 待ち）/`settleMs`（固定ms）で、
+応答検証の後に描画反映まで待てる（別 `wait` 不要）。DOM 反映 AJAX は反映後の DOM を `assert` する方が堅牢な場合もある（併用推奨）。
 **注意**: SJIS 等 RFC 非準拠の Content-Disposition ファイル名は Playwright が URL 末尾（例 `execute`）に
 フォールバックするため、日本語ファイル名のアプリでは `fileName` に依存せず `contains`（内容）で検証する。
 
