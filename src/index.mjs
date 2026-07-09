@@ -146,9 +146,16 @@ export function createServer() {
 
   server.tool(
     'get_run_result',
-    '実行結果の詳細を取得する: ステップ別結果・errorMessage・スクリーンショット/失敗時DOMの署名付きURL（1時間有効）。失敗の修正は必ずこの一次情報を確認してから行うこと',
+    '実行結果の詳細を取得する: ステップ別結果（実行時ページURL=pageUrl・db_snapshot の結果JSON=snapshotUrl 含む）・errorMessage・スクリーンショット/失敗時DOMの署名付きURL（1時間有効）。失敗の修正は必ずこの一次情報を確認してから行うこと',
     { testRunId: z.string() },
     tool(({ testRunId }) => api('GET', `/v1/test-runs/${testRunId}/result`)),
+  );
+
+  server.tool(
+    'get_ssm_role_template',
+    'SSM 踏み台（クロスアカウント）用の顧客側スイッチロール CloudFormation テンプレートを取得する（template / trustedRoleArn / externalId / deployCommand / bastionTag）。顧客アカウントで deploy 後、出力の SwitchRoleArn を接続設定の access.assumeRoleArn（または SSM hop の assumeRoleArn）に、ExternalId を externalId に登録する。SSM hop は remoteHost 指定で踏み台の先のホストへ直接ポート転送できる',
+    {},
+    tool(() => api('GET', '/v1/ssm-role-template')),
   );
 
   return server;
