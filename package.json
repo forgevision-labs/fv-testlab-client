@@ -1,6 +1,6 @@
 {
   "name": "fv-testlab-mcp",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "MCP server for fv-test-lab — client-side test authoring (register / run / inspect E2E tests via API key).",
   "type": "module",
   "bin": {

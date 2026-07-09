@@ -68,7 +68,8 @@ Claude に「fv-test-lab に◯◯のテストを作成して」と依頼する�
 | `list_test_files` | 登録済みテストファイル（upload 参照用） |
 | `register_test` / `update_test` | ケース登録 / 更新（**修正ループは update_test**） |
 | `run_case` | 実ブラウザで単体実行（非同期） |
-| `get_run_status` / `get_run_result` | 実行状態 / 結果（スクショ・失敗時 DOM の署名付き URL） |
+| `get_run_status` / `get_run_result` | 実行状態 / 結果（スクショ・実行時ページ URL・db_snapshot 結果 JSON・失敗時 DOM の署名付き URL） |
+| `get_ssm_role_template` | SSM 踏み台（クロスアカウント）用スイッチロール CFn テンプレート配布 |
 
 ステップの契約は `skills/fv-testlab-author/references/step-spec.md`（縮約版）を参照。
 完全版はサーバ本体リポジトリの `doc/test-step-spec.md`（乖離時は本体が正）。

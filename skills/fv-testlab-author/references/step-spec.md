@@ -9,7 +9,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 |----------|------|------|
 | `order` | ✓ | 1始まりの連番（欠番・重複不可） |
 | `action` | ✓ | 下記 §2 のいずれか |
-| `description` | ✓ | 人間可読の説明（テストと同じ言語） |
+| `description` | ✓ | 人間可読の説明（テストと同じ言語）。**実行時に展開されない**ためプレースホルダ（`{var:...}` 等）・内部関数名・画面コード単独表記を書かない（SKILL §3.10） |
 | `stepId` | - | 省略時サーバ採番 |
 | `selector` / `selectorType` / `fallbackSelectors` | action依存 | §3 |
 | `target` | action依存 | navigate の URL パス（ルート相対） |
@@ -46,7 +46,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 |--------|------|------|
 | `login` | `role` / `account`(名前) / `accountId` のいずれか、任意 `appId` | ロール切替時のみ使用（通常のログインは session 宣言で自動） |
 | `logout` | 任意 `appId` / `target` | セッション破棄 |
-| `dialog` | `value: "accept"\|"dismiss"`, 任意 `promptText` | **confirm を伴うクリックの直前**に置く（既定は全 dismiss） |
+| `dialog` | `value: "accept"\|"dismiss"`, 任意 `promptText` | **ネイティブ confirm/alert 専用のポリシー設定のみ**（出なくても成功。独自モーダルは click で操作）。**confirm を伴うクリックの直前**に置く（既定は全 dismiss）。効果は後続の結果 assert で担保 |
 
 ### 検証
 | action | 指定 | 備考 |
@@ -54,6 +54,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | `assert` | `assertType` 等（§4） | **ケースに assert か db_assert が1つ以上必須** |
 | `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | SELECT/WITH のみ。複文・書込は拒否 |
 | `screenshot` | 任意 `value`（名前） | |
+| `db_snapshot` | `name`, `query`, 任意 `diffKey`/`connectionId` | SQL 結果を**検証せず記録**（§4.1）。assert 系にカウントしない |
 
 ### 制御・変数
 | action | 指定 | 備考 |
@@ -96,6 +97,24 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
   "capture": { "var":"kizaiId","row":0,"col":"id" } }
 ```
 
+### 4.1 db_snapshot（SQL 結果の記録・データレポート）
+
+**検証せず**に読み取り専用クエリ結果を記録する。**同じ `name` で操作の前後に取得すると系列**になり、
+実行結果画面の「データレポート」で変化（diff）と各時点のデータが Markdown 表示される（コピー/.md DL 可）。
+
+```jsonc
+{ "order": 4, "action": "db_snapshot", "name": "stock",       // name: 英数・-_ で 1〜50 文字
+  "query": "SELECT id, qty FROM stock WHERE kizai_cd = '{var:kizaiCd}'",
+  "diffKey": ["id"],                                           // 任意: 差分比較の行キー列
+  "description": "操作前の在庫を記録" }
+// …画面操作…（操作後に同じ name でもう一度取得）
+```
+
+- クエリ規則・接続・行数上限（1000行）は db_assert と同一。`expect` は指定不可（検証は db_assert で行う）
+- `diffKey` 指定時はキー一致で追加/削除/変更（列単位）を検出。未指定は行全体一致で追加/削除のみ
+- **assert 系にカウントしない**（ケースには別途 assert / db_assert が必要）
+- データ変化の目視確認を依頼された場合（比較レポートが欲しい場合）に使う。大量データの全件取得には使わない
+
 ## 5. 実行時変数（value/target/selector/expect 内で置換）
 
 | プレースホルダ | 内容 |
@@ -125,11 +144,11 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 
 **エラー（登録拒否）**: 未知 action / 必須フィールド欠落 / order 不連続 / assert・db_assert ゼロ /
 assert への optional 付与 / session 解決不能 / login の role・account 不実在 / appId 不実在 /
-db_assert の読み取り専用違反 / 100 ステップ・300KB 超過
+db_assert・db_snapshot の読み取り専用違反 / db_snapshot の name 不正・expect 付与 / 100 ステップ・300KB 超過
 
 **警告（warnings[] で返却。原則解消する）**: navigate に expect なし / 動的 ID パターン /
 navigate が別ホスト絶対 URL / 固定 wait 多用（5個以上）/ session をサーバが補完した /
-optional 多用（5個以上）
+optional 多用（5個以上）/ description にプレースホルダ（`{var:...}` 等。展開されないため人間可読の表現へ）
 
 ## 8. 適応的動作の原則
 
