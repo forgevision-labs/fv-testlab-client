@@ -39,7 +39,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | `select` | `selector`, `value`, 任意 `selectBy: value(既定)\|label\|index` | **ネイティブ `<select>` 専用** |
 | `choose` | `selector`(opener), `value`(選択肢テキスト), 任意 `optionSelector` | **カスタムドロップダウン用**。opener クリック→選択肢探索（既定 `[role=option]`→`[role=menuitem]`→`li`）→クリック |
 | `check` | `selector`, `value: "on"\|"off"` | 目標状態を明示（冪等。トグルではない） |
-| `upload` | `selector`（file input か filechooser を開く可視 UI）＋ `value`（登録済み Test File 名）/ `fixtureId`（テンプレート）/ `uploadMode:"generate"`（`fileName`/`fileSize`/`fileExt`/`randomName`） | 実ファイル名は `{lastUploadedFileName}` に格納 |
+| `upload` | `selector`（file input か filechooser を開く可視 UI）＋ `value`（登録済み Test File 名）/ `fixtureId`（テンプレート）/ `uploadMode:"generate"`（`fileName`/`fileSize`/`fileExt`/`randomName`） | 実ファイル名は `{lastUploadedFileName}` に格納。**静的ファイルは事前に `upload_test_file(path)` で登録**（`list_test_files` で確認、`value` に同名を指定） |
 
 ### セッション
 | action | 指定 | 備考 |
@@ -52,7 +52,10 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 | action | 指定 | 備考 |
 |--------|------|------|
 | `assert` | `assertType` 等（§4） | **ケースに assert か db_assert が1つ以上必須** |
-| `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | SELECT/WITH のみ。複文・書込は拒否 |
+| `db_assert` | `query`, `expect`, 任意 `capture`/`connectionId` | 読み取り専用クエリで DB 検証。**PostgreSQL/MySQL は SELECT/WITH**、**DynamoDB は PartiQL の SELECT**。複文・書込は拒否。接続は Connections 画面で登録（engine/SSL、トンネルは SSH/SSM 多段 `tunnel.hops[]`、DynamoDB/SSM はクロスアカウント assume-role）。SSM 踏み台のスイッチロール CFn は MCP `get_ssm_role_template` で取得 |
+| `download` | `selector`（DL開始のクリック対象） | Content-Disposition: attachment 等を捕捉。検証は file_assert。`{lastDownloadFileName}` に格納 |
+| `file_assert` | `expect`（下記） | 直近 download のファイル内容を検証。**assert 系にカウント** |
+| `assert_response` | `expect`（下記） | 直近操作で発火した XHR/fetch 応答を URL 部分一致で待ち検証。**assert 系にカウント** |
 | `screenshot` | 任意 `value`（名前） | |
 | `db_snapshot` | `name`, `query`, 任意 `diffKey`/`connectionId` | SQL 結果を**検証せず記録**（§4.1）。assert 系にカウントしない |
 
@@ -94,7 +97,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 { "expect": { "rowCount": {"op":"=","value":1},
               "value": {"row":0,"col":"delete_flag","op":"=","value":true},
               "contains": "..." },       // いずれか1つ以上
-  "capture": { "var":"kizaiId","row":0,"col":"id" } }
+  "capture": { "var":"productId","row":0,"col":"id" } }
 ```
 
 ### 4.1 db_snapshot（SQL 結果の記録・データレポート）
@@ -114,6 +117,38 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 - `diffKey` 指定時はキー一致で追加/削除/変更（列単位）を検出。未指定は行全体一致で追加/削除のみ
 - **assert 系にカウントしない**（ケースには別途 assert / db_assert が必要）
 - データ変化の目視確認を依頼された場合（比較レポートが欲しい場合）に使う。大量データの全件取得には使わない
+
+### file_assert の expect（ダウンロードCSV検証）
+
+```jsonc
+{ "action": "download", "selector": "input[value=\"CSV出力\"]" },
+{ "action": "file_assert", "expect": {
+    "fileName":   { "value": "一覧", "matchMode": "contains" },   // 既定 contains
+    "encoding":   "shift_jis",                                    // 既定 utf-8。レガシー日本語アプリの CSV は SJIS が多い
+    "contains":   "部品コード", "notContains": "エラー",
+    "rowCount":   { "op": ">=", "value": 2 },                     // いずれか1つ以上
+    "ai":         "総合計行の金額が明細の合計と一致し、部品コード列があること" } }  // AI判定（自然言語）
+```
+内容検証の上限 10MB。SJIS-win の CSV は `encoding:"shift_jis"` 必須。
+**`ai`（AI判定）**: PDF/Excel/Word/画像は Bedrock の document/image で直接読む（テキスト化不要）。
+CSV/テキストは自前デコードして渡す。テキスト化困難な帳票PDFの妥当性検証に有効。
+**表示**: download したファイルは結果詳細のステップポップアップでプレビュー（画像/PDF/CSV/テキスト）＋DLリンクが出る。
+
+### assert_response の expect（内部AJAX検証）
+AJAX を発火させる操作（click/fill）の**直後**に置く。エンジンが XHR/fetch 応答をバッファし URL 部分一致で待ち検証。
+```jsonc
+{ "action": "assert_response", "expect": {
+    "urlContains": "ajax_search_product_info",      // 必須
+    "method": "POST", "status": 200,                // status 未指定は 2xx 要件
+    "contains": "product_cd", "notContains": "login",
+    "jsonHas": { "path": "data.0.id", "equals": 123 },   // ドット/添字パス
+    "ai": "商品情報のJSONで、該当商品の名称と状態が含まれること",   // いずれか1つ以上
+    "settleSelector": ".x-grid3-row", "settleMs": 500 } }              // 応答検証後の描画待ち（任意・この1ステップで完結）
+```
+**応答待ち＋その後の待ちを1ステップで**: `settleSelector`（要素の visible 待ち）/`settleMs`（固定ms）で、
+応答検証の後に描画反映まで待てる（別 `wait` 不要）。DOM 反映 AJAX は反映後の DOM を `assert` する方が堅牢な場合もある（併用推奨）。
+**注意**: SJIS 等 RFC 非準拠の Content-Disposition ファイル名は Playwright が URL 末尾（例 `execute`）に
+フォールバックするため、日本語ファイル名のアプリでは `fileName` に依存せず `contains`（内容）で検証する。
 
 ## 5. 実行時変数（value/target/selector/expect 内で置換）
 
@@ -162,3 +197,45 @@ optional 多用（5個以上）/ description にプレースホルダ（`{var:..
 - run_case が「ログイン画面に戻される」失敗をしたら、それはセッション/認証の問題が
   顕在化したもの（自動復旧で隠されない）。セレクタ修正ではなく原因（deep URL 遷移・
   アカウント設定等）を直すこと。
+
+## 9. 動的ID系UI（ExtJS等）の構造クラス戦略
+
+ExtJS 2/3 のように **ID は動的（`ext-gen*`）だが構造 CSS クラスは安定** な UI は、
+以下のフックで**通常アクションのまま（＝ユーザ操作のまま）**自動化できる。安易に諦めない。
+任意 JS 実行アクションは存在しない（検証対象のユーザ操作を JS で置き換えると UI テストの意味を失うため不採用）。
+
+| 対象 | 安定セレクタ | 備考 |
+|---|---|---|
+| グリッド行 | `.x-grid3-row`（`:has-text("…")` で行特定） | ヘッダは含まれない |
+| セル（列単位） | `.x-grid3-row .x-grid3-td-<列id>` | 列 id は ColumnModel の開発者定義＝安定。**ヘッダセルにも `x-grid3-td-<id>` が付くため必ず `.x-grid3-row` でスコープ**する |
+| インラインエディタ | `input:focus` | エディタ ID は動的でも「フォーカス中の input」で特定できる |
+| ポップアップ（Ext.Window） | `.x-window` をスコープに | `.x-window button:has-text("検索")` / `.x-window .x-grid3-row` |
+| ボタン | `button:has-text("手動追加")` | Ext ボタンは `<button>` を内包 |
+
+**編集可能グリッド明細入力の実証パターン**（実プロジェクトの ExtJS 3 画面で検証済み）:
+```jsonc
+{ "action": "click",    "selector": "button:has-text(\"手動追加\")" },
+{ "action": "wait",     "selector": ".x-window", "state": "visible" },
+{ "action": "click",    "selector": ".x-window button:has-text(\"検索\")" },
+{ "action": "wait",     "selector": ".x-window .x-grid3-row", "state": "visible", "timeout": 20000 },
+{ "action": "dblclick", "selector": ".x-window .x-grid3-row" },                        // 選択+close+行追加
+{ "action": "click",    "selector": "#<grid描画先id> .x-grid3-row .x-grid3-td-amount" }, // セル編集開始
+{ "action": "fill",     "selector": "input:focus", "value": "5" },
+{ "action": "press",    "value": "Enter" },
+{ "action": "assert",   "assertType": "text", "selector": "#<grid描画先id> .x-grid3-row .x-grid3-td-amount", "value": "5", "matchMode": "contains" }
+```
+
+**複数ポップアップ連鎖時の落とし穴（実プロジェクトで検証済み）**:
+- **閉じた Ext.Window は DOM に非表示で残存する**。2つ目以降のポップアップを開くと `.x-window` が
+  先頭の非表示残存ウィンドウにマッチし「hidden のまま visible 待ちがタイムアウト」する。
+  **連鎖するポップアップでは `.x-window:visible` でスコープ**する（`.x-window:visible input[name="..."]` 等）。
+- **初期検索がコメントアウトされたポップアップがある**（開いても一覧が空）。この場合は
+  ポップアップ内の検索ボタン（`.x-window:visible button:has-text("検索")`）を明示クリックしてから
+  `.x-window:visible .x-grid3-row` を待つ。逆に初期検索が走るポップアップ（rowdblclick で選択+close+add まで
+  一気に走るもの）もあり、挙動はポップアップの個別 JS 実装ごとに異なるので該当 JS を確認する。
+- **行選択が値を自動補完する**ポップアップ（在庫・単価つき選択等）は、dblclick 後にセル編集が不要なことが多い。
+- **登録成功が redirect ではなく完了画面のレンダリング**の場合がある（Symfony action の `setTemplate("end")` 等）。
+  URL は送信先（`/xxx/commit`）のまま変わらないので、**url assert ではなく完了画面の固定文言を text assert**する
+  （バリデーションエラー再表示と区別できる文言を選ぶ。例「登録が完了しました」「〜登録完了」）。
+- 隠しフィールドの独自日付ウィジェットが実体は素の `<input>` なら `fill` で直接値を入れられる。
+  必須でない項目（サーバ側 `sfValidatorPass` で未検証）はソースで確認のうえ操作を省ける。
