@@ -9,7 +9,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 |----------|------|------|
 | `order` | ✓ | 1始まりの連番（欠番・重複不可） |
 | `action` | ✓ | 下記 §2 のいずれか |
-| `description` | ✓ | 人間可読の説明（テストと同じ言語） |
+| `description` | ✓ | 人間可読の説明（テストと同じ言語）。**実行時に展開されない**ためプレースホルダ（`{var:...}` 等）・内部関数名・画面コード単独表記を書かない（SKILL §3.10） |
 | `stepId` | - | 省略時サーバ採番 |
 | `selector` / `selectorType` / `fallbackSelectors` | action依存 | §3 |
 | `target` | action依存 | navigate の URL パス（ルート相対） |
@@ -46,7 +46,7 @@ fv-test-lab の `steps[]` 契約の縮約版。skill 利用時はこのファイ
 |--------|------|------|
 | `login` | `role` / `account`(名前) / `accountId` のいずれか、任意 `appId` | ロール切替時のみ使用（通常のログインは session 宣言で自動） |
 | `logout` | 任意 `appId` / `target` | セッション破棄 |
-| `dialog` | `value: "accept"\|"dismiss"`, 任意 `promptText` | **confirm を伴うクリックの直前**に置く（既定は全 dismiss） |
+| `dialog` | `value: "accept"\|"dismiss"`, 任意 `promptText` | **ネイティブ confirm/alert 専用のポリシー設定のみ**（出なくても成功。独自モーダルは click で操作）。**confirm を伴うクリックの直前**に置く（既定は全 dismiss）。効果は後続の結果 assert で担保 |
 
 ### 検証
 | action | 指定 | 備考 |
@@ -148,7 +148,7 @@ db_assert・db_snapshot の読み取り専用違反 / db_snapshot の name 不�
 
 **警告（warnings[] で返却。原則解消する）**: navigate に expect なし / 動的 ID パターン /
 navigate が別ホスト絶対 URL / 固定 wait 多用（5個以上）/ session をサーバが補完した /
-optional 多用（5個以上）
+optional 多用（5個以上）/ description にプレースホルダ（`{var:...}` 等。展開されないため人間可読の表現へ）
 
 ## 8. 適応的動作の原則
 

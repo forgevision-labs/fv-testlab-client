@@ -112,7 +112,7 @@ export function createServer() {
 
   server.tool(
     'register_test',
-    '新規テストケースを登録する。バリデーションエラー時は登録されず errors が返る。warnings は原則解消すること。応答の session（サーバが解決した認証）を必ず確認すること',
+    '新規テストケースを登録する。バリデーションエラー時は登録されず errors が返る。warnings は原則解消すること。応答の session（サーバが解決した認証）を必ず確認すること。各 step の description は実装を知らない人が読めるテスト仕様として書く: 画面は「画面名（画面コード）」表記・内部関数名（goUrl 等）や {var:...} プレースホルダを書かない（description は実行時に展開されない）',
     caseFields,
     tool((args) => api('POST', '/v1/tests/register', args)),
   );
