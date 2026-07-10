@@ -191,6 +191,9 @@ db_assert / db_snapshot のクエリを書く前に、対象テーブルが論�
 
 - Cookie バナー等の出たり出なかったりする UI は `optional: true` で処理（assert には使用不可）。
 - `precondition` / `procedure` / `expectedResult` を必ず埋める（実行後の AI レビューの判定根拠になる）。
+- `procedure` の番号手順は**1手順ごとに改行（`\n`）で区切って書く**（結果画面で1行1手順として
+  表示される）。precondition / expectedResult も複数項目なら改行区切りにする。
+  例: `"procedure": "1. 機材情報新規登録（mif013）を開く\n2. 品名コードに既存の001を入力\n3. 登録ボタンを押す"`
 
 ## 4. register_test の入力例
 
